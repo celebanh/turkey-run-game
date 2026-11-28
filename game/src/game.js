@@ -260,11 +260,22 @@ export function createGame(seed, audio = {
       ART.drawGround(ctx, stage, state.camX);
 
       // Props
-      const propKinds = {
+      const propKindsAll = {
         farmyard: ['barn', 'haystack', 'tree', 'fence'],
         barn: ['lantern', 'sack', 'crate'],
         kitchen: ['oven', 'potrack', 'table']
       }[stage.id];
+      const fixedProps = {
+        farmyard: { kind: 'barn', x: 1040, y: GROUND_Y, scale: 0.5 },
+        barn: { kind: 'potrack', x: 640, y: 150, scale: 1 },
+        kitchen: { kind: 'oven', x: 1010, y: GROUND_Y, scale: 0.72 }
+      };
+
+      const fixed = fixedProps[stage.id];
+      const propKinds = propKindsAll.filter(k => k !== (fixed ? fixed.kind : ''));
+
+      if (fixed) ART.drawProp(ctx, fixed.kind, fixed.x - (state.camX % 640), fixed.y, fixed.scale, stage);
+
       const scales = { barn: 0.62, tree: 0.8, haystack: 0.85, fence: 1, lantern: 1, sack: 1, crate: 1, oven: 0.72, potrack: 1, table: 0.9 };
       for (let i = -1; i < 4; i++) {
         const x = (320 + i * 640) - (state.camX % 640);
@@ -292,57 +303,80 @@ export function createGame(seed, audio = {
      */
     stageShot(name, opts = {}) {
       reset();
+
+      const runAutopilot = () => {
+        const turkeyBox = state.turkey.hitbox();
+        const relevantHazards = state.hazards.filter(h => h.x + h.w > turkeyBox.x && h.x - (turkeyBox.x + turkeyBox.w) < 420);
+        relevantHazards.sort((a,b) => a.x - b.x);
+        
+        let input = { duck: false, sprint: true, jump: false, slow: false };
+        const h = relevantHazards[0];
+        if (h) {
+          const overhead = (h.type === 'branch' || h.type === 'beam' || h.type === 'knife');
+          if (overhead) {
+            if (h.x < turkeyBox.x + turkeyBox.w + 30 && h.x + h.w > turkeyBox.x) input.duck = true;
+          } else {
+            const d = h.x - (turkeyBox.x + turkeyBox.w);
+            if (state.turkey.onGround && d >= 40 && d <= 150) input.jump = true;
+          }
+        }
+        stepWorld(1/60, input);
+      };
+
       if (name === 'start') {
         state.screen = 'title';
         return 'title';
       } else if (name === 'play') {
-        let attempts = 0;
-        while (attempts < 10) {
+        for (let attempt = 0; attempt < 6; attempt++) {
           state.screen = 'play';
           state.stageIndex = (opts.stage || 1) - 1;
           state.hazards = []; state.corn = [];
+          state.spawnTimer = 1.2;
           
-          let lastJump = false;
-          for (let i = 0; i < 15 * 60; i++) {
-            let input = { duck: false, sprint: true, jump: false, slow: false };
-            const obs = state.hazards.find(h => h.x > state.turkey.x && h.x < state.turkey.x + 400);
-            if (obs) {
-              const dist = obs.x - state.turkey.x;
-              const overhead = (obs.type === 'branch' || obs.type === 'beam');
-              if (dist < 150 && !overhead && !lastJump) { input.jump = true; lastJump = true; }
-              else if (dist < 170 && overhead) input.duck = true;
-              else { lastJump = false; }
-            } else { lastJump = false; }
-            stepWorld(1/60, input);
+          for (let s = 0; s < 3 * 60; s++) {
+            if (state.hazards.length > 0) break;
+            stepWorld(1/60, { duck: false, sprint: true, jump: false, slow: false });
           }
-          if (state.screen === 'play' && state.hazards.length >= 2 && state.corn.length > 0 && state.score > 0 && state.metres > 0) return 'play';
-          reset();
-          attempts++;
+          
+          for (let s = 0; s < 16 * 60; s++) {
+            runAutopilot();
+            if (state.screen !== 'play') break;
+          }
+          
+          if (state.screen === 'play') return 'play';
+          if (attempt < 5) reset();
         }
-        return 'play';
+        return state.screen;
       } else if (name === 'end') {
-        state.screen = 'play';
-        const stageIdx = state.stageIndex;
-        for (let i = 0; i < 26 * 60; i++) {
-          stepWorld(1/60, { duck: false, sprint: true, jump: false, slow: false });
-          if (state.screen === 'caught' && opts.result !== 'caught') {
-            reset();
-            state.stageIndex = stageIdx;
-            state.screen = 'play';
+        let bestScore = 0, bestMetres = 0;
+        for (let pass = 0; pass < 3; pass++) {
+          reset();
+          state.screen = 'play';
+          for (let s = 0; s < 26 * 60; s++) {
+            runAutopilot();
+            bestScore = Math.max(bestScore, state.score);
+            bestMetres = Math.max(bestMetres, state.metres);
+            if (state.screen !== 'play') break;
           }
+          if (state.screen === 'escaped' || (bestMetres >= 200 && bestScore >= 300)) break;
         }
         if (opts.result === 'caught') {
           state.screen = 'caught';
           state.stats = { 
-            score: Math.round(state.score), 
-            metres: Math.round(state.metres), 
-            best: state.best, 
+            score: Math.round(bestScore), 
+            metres: Math.round(bestMetres), 
+            best: Math.max(state.best, Math.round(bestScore)), 
             reason: state.stageIndex === 2 ? 'Into the oven!' : 'The farmer grabbed you!' 
           };
           return 'caught';
         } else {
           state.screen = 'escaped';
-          state.stats = { score: Math.round(state.score), metres: Math.round(state.metres), best: state.best, reason: '' };
+          state.stats = { 
+            score: Math.round(bestScore), 
+            metres: Math.round(bestMetres), 
+            best: Math.max(state.best, Math.round(bestScore)),
+            reason: '' 
+          };
           return 'escaped';
         }
       }

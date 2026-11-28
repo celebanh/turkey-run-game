@@ -1,6 +1,7 @@
 import { drawTurkey } from './turkey.js';
 import { drawFarmer } from './farmer.js';
-import { drawCorn, drawFeather, roundRect } from './art.js';
+import * as ART from './art.js';
+import { STAGES } from './config.js';
 
 export function drawHud(ctx, state) {
   const { score, metres, lives, stageName, progress, chase, muted, t } = state;
@@ -16,7 +17,7 @@ export function drawHud(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillText(`SCORE: ${score}`, 26, 44);
   // Corn: (238, 34), radius 13
-  drawCorn(ctx, 238, 34, 0, t); // Assuming drawCorn uses radius/pos appropriately
+  ART.drawCorn(ctx, 238, 34, 0, t); // Assuming drawCorn uses radius/pos appropriately
 
   // Metres: (26, 74), 20px #f0d7a8
   ctx.fillStyle = '#f0d7a8';
@@ -37,7 +38,7 @@ export function drawHud(ctx, state) {
   for (let i = 0; i < 3; i++) {
     const alpha = i < lives ? 1 : 0.25;
     ctx.globalAlpha = alpha;
-    drawFeather(ctx, 1150 + i * 46, 40, 0, 0, '#e67e22');
+    ART.drawFeather(ctx, 1150 + i * 46, 40, 0, 0, '#e67e22');
   }
   ctx.globalAlpha = 1;
 
@@ -57,7 +58,7 @@ export function drawHud(ctx, state) {
   ctx.fillStyle = 'rgba(20,12,8,0.55)';
   ctx.strokeStyle = '#ffe9c7';
   ctx.lineWidth = 1;
-  roundRect(ctx, chaseX, chaseY, chaseW, chaseH, 10);
+  ART.roundRect(ctx, chaseX, chaseY, chaseW, chaseH, 10);
   ctx.fill();
   ctx.stroke();
 
@@ -76,7 +77,7 @@ export function drawHud(ctx, state) {
   const turkeyX = chaseX + chaseW - 70;
   
   drawFarmer(ctx, t, { x: farmerX, y: feetY, scale: 0.32 });
-  drawTurkey(ctx, t, { x: turkeyX, y: feetY, scale: 0.36, ducking: false, scared: false, runPhase: t * 5 });
+  drawTurkey(ctx, t, { x: turkeyX, y: feetY - 92, scale: 0.36, ducking: false, scared: false, runPhase: t * 5 });
 }
 
 export function drawTitle(ctx, t, best) {
@@ -105,28 +106,35 @@ export function drawTitle(ctx, t, best) {
   ctx.fillText('ESCAPE THE FARM', 0, 60);
   ctx.restore();
 
+  // Backdrop props
+  ART.drawProp(ctx, 'barn', 1050, 596, 0.45, STAGES[0]);
+  ART.drawProp(ctx, 'haystack', 250, 596, 0.7, STAGES[0]);
+
   // Characters
-  drawTurkey(ctx, t, { x: 200, y: 500, ducking: false, scared: true, runPhase: 0 });
-  drawFarmer(ctx, t, { x: 1000, y: 500, scale: 1.3 });
+  drawTurkey(ctx, t, { x: 190, y: 512, ducking: false, scared: true, runPhase: 0 });
+  drawFarmer(ctx, t, { x: 1010, y: 604, scale: 1.25 });
 
   // UI
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, 550, 1280, 170);
+  ctx.fillRect(0, 604, 1280, 116);
   
   ctx.fillStyle = 'white';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 40px sans-serif';
+
+  // Control legend
+  ctx.font = '19px sans-serif';
+  ctx.fillText('SPACE jump  ·  DOWN duck  ·  LEFT brake  ·  RIGHT sprint  ·  P pause  ·  M mute', 640, 632);
+  
+  // Press space
+  ctx.font = 'bold 36px sans-serif';
   ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 2.2));
-  ctx.fillText('Press SPACE to run', 640, 640);
+  ctx.fillText('Press SPACE to run', 640, 682);
   ctx.globalAlpha = 1;
 
+  // Best
   ctx.fillStyle = '#ffe9c7';
   ctx.font = '20px sans-serif';
-  ctx.fillText('SPACE jump  ·  DOWN duck  ·  LEFT brake  ·  RIGHT sprint  ·  P pause  ·  M mute', 640, 590);
-  
-  ctx.fillStyle = 'white';
-  ctx.font = '22px sans-serif';
-  ctx.fillText(`BEST ${best}`, 640, 700);
+  ctx.fillText(`BEST ${best}`, 640, 712);
 }
 
 export function drawCaught(ctx, t, stats) {
@@ -151,7 +159,7 @@ export function drawCaught(ctx, t, stats) {
   ctx.fillStyle = 'rgba(20,12,8,0.78)';
   ctx.strokeStyle = '#ffe9c7';
   ctx.lineWidth = 2;
-  roundRect(ctx, 410, 395, 460, 150, 10);
+  ART.roundRect(ctx, 410, 395, 460, 150, 10);
   ctx.fill();
   ctx.stroke();
   
@@ -187,7 +195,7 @@ export function drawEscaped(ctx, t, stats) {
   ctx.fillStyle = 'rgba(20,12,8,0.78)';
   ctx.strokeStyle = '#ffe9c7';
   ctx.lineWidth = 2;
-  roundRect(ctx, 410, 395, 460, 150, 10);
+  ART.roundRect(ctx, 410, 395, 460, 150, 10);
   ctx.fill();
   ctx.stroke();
   
