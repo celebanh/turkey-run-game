@@ -1,65 +1,64 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
-
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const VIEW = { width: 1280, height: 720 };
 export const STEP = 1 / 60;
-
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
-
+export const GROUND_Y = 592;
+export const GRAVITY = 2600;
+export const JUMP_SPEED = 1010;
+export const RUN_SLOW = 330;
+export const RUN_FAST = 560;
+export const RUN_NORMAL = 430;
 export const LIVES = 3;
+export const INVULN = 1.3;
+export const CHASE = { start: 0.30, rise: 0.05, fall: 0.14, hitJump: 0.09, near: 0.72 };
+export const SCORE = { corn: 10, metres: 1, stageBonus: 250 };
+export const TURKEY = { x: 360, w: 74, h: 92, duckW: 96, duckH: 56 };
 
-export const KNIFE = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
-
-export const CORN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
-
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
-
-export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#8a5230',
-  tail: ['#a0522d', '#d2691e', '#e8a33c'],
-  head: '#c9d2e3',
-  wattle: '#e5534b',
-  knife: '#c9ced6',
-  handle: '#7a4a26',
-  corn: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
-};
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'turkey-dodge.best';
+export const STAGES = [
+  {
+    id: 'farmyard',
+    name: 'The Farmyard',
+    goalMetres: 420,
+    scroll: RUN_NORMAL,
+    sky: ['#f6c46a', '#e98a3c'],
+    ground: '#6b4a2a',
+    accent: '#c0392b',
+    hazards: [
+      { kind: 'haybale', weight: 3 },
+      { kind: 'fence', weight: 2 },
+      { kind: 'branch', weight: 2 },
+      { kind: 'pumpkin', weight: 2 }
+    ],
+    cornRows: 3
+  },
+  {
+    id: 'barn',
+    name: 'The Barn',
+    goalMetres: 470,
+    scroll: RUN_NORMAL + 40,
+    sky: ['#e98a3c', '#d35400'],
+    ground: '#4a301e',
+    accent: '#a04000',
+    hazards: [
+      { kind: 'beam', weight: 3 },
+      { kind: 'sack', weight: 2 },
+      { kind: 'pitchfork', weight: 2 },
+      { kind: 'dog', weight: 2 }
+    ],
+    cornRows: 2
+  },
+  {
+    id: 'kitchen',
+    name: 'The Kitchen',
+    goalMetres: 520,
+    scroll: RUN_NORMAL + 80,
+    sky: ['#7f8c8d', '#2c3e50'],
+    ground: '#34495e',
+    accent: '#e74c3c',
+    hazards: [
+      { kind: 'flame', weight: 3 },
+      { kind: 'knife', weight: 2 },
+      { kind: 'tray', weight: 2 },
+      { kind: 'pot', weight: 2 }
+    ],
+    cornRows: 1
+  }
+];

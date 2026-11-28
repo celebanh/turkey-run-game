@@ -1,134 +1,140 @@
-// Boot and the one loop: input is read every frame, the world advances in fixed 1/60 s steps
-// (several in a slow frame, none in a fast one), and the renderer paints what is there. The game
-// moves between four screens: title, play, paused and game over.
-//
-// ?seed=N fixes the falling pattern. ?shot=start|play|end (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, LIVES, STEP } from './config.js';
-import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
-import { stageShot } from './shots.js';
-
-/** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
-const MAX_FRAME = 0.25;
-
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+import { VIEW } from './config.js';
+import { createAudio } from './audio.js';
+import { createGame } from './game.js';
 
 const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
 const status = document.getElementById('status');
-const world = createWorld(createRandom(seed));
-const renderer = createRenderer(canvas);
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
+const urlParams = new URLSearchParams(window.location.search);
+const seed = parseInt(urlParams.get('seed')) || Math.floor(Math.random() * 1000000);
+const shotName = urlParams.get('shot');
+
+const audio = createAudio();
+const game = createGame(seed, audio);
+
+try {
+  game.state.best = parseInt(localStorage.getItem('turkey-run-best')) || 0;
+} catch (e) {}
+
+function setStatus(text) { status.textContent = text; }
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function draw() {
+  const w = canvas.width;
+  const h = canvas.height;
+  const scale = Math.min(w / VIEW.width, h / VIEW.height);
+  const sw = VIEW.width * scale;
+  const sh = VIEW.height * scale;
+  const x = (w - sw) / 2;
+  const y = (h - sh) / 2;
+
+  ctx.fillStyle = '#1a120b';
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  game.draw(ctx, performance.now() / 1000);
+  ctx.restore();
 }
 
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best score then lasts this visit only.
-  }
-}
+let paused = false;
+const input = { jump: false, duck: false, slow: false, sprint: false };
+const keys = {};
 
-function runShot(name) {
-  const scene = stageShot(name, world);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
-}
-
-function runGame() {
-  const input = createInput(canvas);
-  let screen = SCREEN_TITLE;
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  // Screen readers (and anyone watching the page's text) hear the screen changes and each hit.
-  function announce(message) {
-    status.textContent = message;
-  }
-
-  function startGame() {
-    world.reset();
-    accumulator = 0;
-    screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives.`);
-  }
-
-  function endGame() {
-    screen = SCREEN_OVER;
-    if (world.state.score > best) {
-      best = world.state.score;
-      saveBest(best);
-    }
-    announce(`Game over. Score ${world.state.score}. Best ${best}.`);
-  }
-
-  function handleActions() {
-    const actions = input.takeActions();
-    if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
-    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
-      screen = SCREEN_PLAY;
-      announce('Playing.');
-    }
-  }
-
-  function step() {
-    if (screen === SCREEN_TITLE) {
-      world.step(STEP, 0, true);
-      return;
-    }
-    const events = world.step(STEP, input.direction(), false);
-    if (events & EVENT_OVER) endGame();
-    else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    handleActions();
-    if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
-      while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
-        step();
-        accumulator -= STEP;
-      }
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code === 'Enter') {
+    if (game.state.screen !== 'play') {
+      game.start();
+      audio.unlock();
+      setStatus('Playing');
     } else {
-      accumulator = 0;
+      input.jump = true;
     }
-    renderer.draw(world.state, screen, best);
   }
+  if (e.code === 'ArrowUp') input.jump = true;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.duck = true;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.slow = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') input.sprint = true;
+  if (e.code === 'KeyP' || e.code === 'Escape') paused = !paused;
+  if (e.code === 'KeyM') {
+    game.state.muted = !game.state.muted;
+    audio.setMuted(game.state.muted);
+  }
+  if (paused) setStatus('Paused');
+  else if (game.state.screen === 'play') setStatus('Playing');
+});
 
-  // Leaving the tab pauses a running game rather than letting knives fall unseen.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && screen === SCREEN_PLAY) {
-      screen = SCREEN_PAUSED;
-      announce('Paused.');
-    }
+window.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.duck = false;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.slow = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') input.sprint = false;
+});
+
+canvas.addEventListener('click', () => {
+  if (game.state.screen !== 'play') {
+    game.start();
+    audio.unlock();
+    setStatus('Playing');
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) paused = true;
+});
+
+if (shotName) {
+  const stage = parseInt(urlParams.get('stage')) || 1;
+  const result = urlParams.get('result');
+  game.stageShot(shotName, { stage, result });
+  requestAnimationFrame(() => {
+    draw();
+    requestAnimationFrame(() => {
+      draw();
+      window.__shotReady = true;
+    });
   });
-
-  announce('Turkey Dodge. Press Space or click to start.');
-  requestAnimationFrame(frame);
+} else {
+  let lastTime = performance.now();
+  let accumulator = 0;
+  function loop(now) {
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.25) dt = 0.25;
+    accumulator += dt;
+    
+    while (accumulator >= 1/60) {
+      if (!paused) {
+        game.step(1/60, input);
+        input.jump = false;
+        if (game.state.screen === 'caught' || game.state.screen === 'escaped') {
+          setStatus(`${game.state.screen === 'caught' ? 'Caught!' : 'Escaped!'} Score: ${game.state.score}`);
+          try {
+            if (game.state.score > game.state.best) {
+              game.state.best = game.state.score;
+              localStorage.setItem('turkey-run-best', game.state.best);
+            }
+          } catch(e) {}
+        }
+      }
+      accumulator -= 1/60;
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
 }
-
-if (shot) runShot(shot);
-else runGame();
